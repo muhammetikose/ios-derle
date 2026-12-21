@@ -1,0 +1,57 @@
+name: Zegron iOS imzasiz arsiv
+
+# Açık depo, standart Mac koşucusu (ücretsiz). Girdi ve çıktı CIKTI_PAROLA ile şifreli; imza yerelde (USB) atılır.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Sifreli Xcode ZIP'ini tasiyan Release etiketi (zegron-ios-<surum>-<yapi>)
+        type: string
+        required: true
+      version:
+        description: CFBundleShortVersionString
+        type: string
+        required: true
+      build:
+        description: CFBundleVersion
+        type: string
+        required: true
+      export_sha256:
+        description: zegron-ios-xcode.zip (sifresiz) SHA256
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zegron-ios
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.repository_owner == 'muhammetikose' && github.actor == 'muhammetikose'
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Imzasiz arm64 arsiv
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CIKTI_PAROLA: ${{ secrets.CIKTI_PAROLA }}
+          ZEGRON_RELEASE_TAG: ${{ inputs.release_tag }}
+          ZEGRON_VERSION: ${{ inputs.version }}
+          ZEGRON_BUILD: ${{ inputs.build }}
+          ZEGRON_EXPORT_SHA256: ${{ inputs.export_sha256 }}
+        run: python3 zegron.py
+      - name: Sifreli ciktiyi bir gun sakla
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: zegron-ios-${{ inputs.version }}-${{ inputs.build }}
+          path: unsigned-output.tar.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
