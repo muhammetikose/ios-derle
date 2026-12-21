@@ -1,0 +1,57 @@
+name: Minimada iOS imzasiz arsiv
+
+# Açık depo, standart Mac koşucusu (ücretsiz). Girdi ve çıktı MINIMADA_PAROLA ile şifreli; imza yerelde (USB) atılır.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Sifreli Xcode ZIP'ini tasiyan Release etiketi (minimada-ios-<surum>-<yapi>)
+        type: string
+        required: true
+      version:
+        description: CFBundleShortVersionString
+        type: string
+        required: true
+      build:
+        description: CFBundleVersion
+        type: string
+        required: true
+      export_sha256:
+        description: minimada-ios-xcode.zip (sifresiz) SHA256
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: minimada-ios
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.repository_owner == 'muhammetikose' && github.actor == 'muhammetikose'
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Imzasiz arm64 arsiv
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MINIMADA_PAROLA: ${{ secrets.MINIMADA_PAROLA }}
+          MINIMADA_RELEASE_TAG: ${{ inputs.release_tag }}
+          MINIMADA_VERSION: ${{ inputs.version }}
+          MINIMADA_BUILD: ${{ inputs.build }}
+          MINIMADA_EXPORT_SHA256: ${{ inputs.export_sha256 }}
+        run: python3 minimada.py
+      - name: Sifreli ciktiyi bir gun sakla
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: minimada-ios-${{ inputs.version }}-${{ inputs.build }}
+          path: unsigned-output.tar.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
