@@ -1,8 +1,8 @@
 """Minimada: GitHub'ın AÇIK depodaki ücretsiz standart Mac koşucusunda imzasız arm64 iOS arşivi (21 Ara 2026).
 
 Neden açık depo: özel depoların Mac kotası ($12/ay) ve Codemagic'in 250 dk'sı doldu; açık depoda standart koşucu ücretsiz.
-Depoda yalnız bu betik ve iş akışı var; oyun kodu yok. Girdi: Release varlığı minimada-ios-xcode.zip.enc (AES-256, parola
-gizli değişken MINIMADA_PAROLA). Çıktı: unsigned-output.tar.enc (aynı parolayla). Günlükler herkese açık olduğundan
+Depoda yalnız bu betik ve iş akışı var; oyun kodu yok. Girdi: minimada-ios-xcode.zip.enc (AES-256, parola gizli değişken
+MINIMADA_PAROLA); ya girdi_url'den ya da Release varlığından gelir. Çıktı: unsigned-output.tar.enc (aynı parolayla). Günlükler herkese açık olduğundan
 derleme günlüğü yalnız şifreli çıkar; ekrana yalnız sayılar ve hata sayısı basılır."""
 import hashlib, json, os, plistlib, re, shutil, stat, subprocess, sys, tarfile, zipfile
 from pathlib import Path
@@ -100,6 +100,7 @@ def main():
     require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is not None, "version biçimi")
     require(re.fullmatch(r"[0-9]{1,6}", build) is not None, "build biçimi")
     require(re.fullmatch(r"[0-9a-f]{64}", want) is not None, "export_sha256 biçimi")
+    require(re.fullmatch(r"(https://minimada\.com/yapi-[0-9a-f]{24}/minimada-ios-xcode\.zip\.enc)?", os.environ.get("MINIMADA_GIRDI_URL", "").strip()) is not None, "girdi_url biçimi")
     repo = os.environ["GITHUB_REPOSITORY"]
 
     root = Path.cwd()
@@ -112,8 +113,13 @@ def main():
 
 
 def derle(root, work, repo, tag, version, build, want):
-    run(["gh", "release", "download", tag, "--repo", repo, "--pattern", ZIP_NAME + ".enc*", "--dir", str(work)])
-    parcalari_birlestir(work)
+    url = os.environ.get("MINIMADA_GIRDI_URL", "").strip()
+    if url:
+        # Şifreli girdi kısa süreliğine kendi sunucumuzda durur (tarayıcıdan büyük yükleme yarıda kesiliyordu); iş bitince silinir.
+        run(["curl", "-fsSL", "--proto", "=https", "--retry", "8", "--retry-all-errors", "--retry-delay", "5", "-C", "-", "-o", str(work / (ZIP_NAME + ".enc")), url])
+    else:
+        run(["gh", "release", "download", tag, "--repo", repo, "--pattern", ZIP_NAME + ".enc*", "--dir", str(work)])
+        parcalari_birlestir(work)
     z = work / ZIP_NAME
     sifre(work / (ZIP_NAME + ".enc"), z, True)
     (work / (ZIP_NAME + ".enc")).unlink()
