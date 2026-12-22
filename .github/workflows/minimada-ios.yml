@@ -25,6 +25,11 @@ on:
         type: string
         required: false
         default: ''
+      kosucu:
+        description: Standart Mac kosucusu (xcode-27 bos degilse macos-26)
+        type: string
+        required: false
+        default: macos-26
 
 permissions:
   contents: read
@@ -36,7 +41,7 @@ concurrency:
 jobs:
   archive:
     if: github.repository_owner == 'muhammetikose' && github.actor == 'muhammetikose'
-    runs-on: xcode-27
+    runs-on: ${{ inputs.kosucu }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
