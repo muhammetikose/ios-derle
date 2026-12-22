@@ -4,7 +4,8 @@ Neden açık depo: özel depoların Mac kotası ($12/ay) ve Codemagic'in 250 dk'
 Depoda yalnız bu betik ve iş akışı var; oyun kodu yok. Girdi: minimada-ios-xcode.zip.enc (AES-256, parola gizli değişken
 MINIMADA_PAROLA); ya girdi_url'den ya da Release varlığından gelir. Çıktı: unsigned-output.tar.enc (aynı parolayla). Günlükler herkese açık olduğundan
 derleme günlüğü yalnız şifreli çıkar; ekrana yalnız sayılar ve hata sayısı basılır."""
-import hashlib, json, os, plistlib, re, shutil, stat, subprocess, sys, tarfile, zipfile
+import hashlib, json, os, plistlib, re, shutil, stat, subprocess, sys, tarfile, time, zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 BUNDLE = "com.zegroni.ada"
@@ -78,6 +79,33 @@ def parcalari_birlestir(work):
             p.unlink()
 
 
+def paralel_indir(url, hedef, parca=48, es=16):
+    """Okyanus ötesi tek bağlantı 400 KB/sn kalıyordu (1,2 GB 50 dakika, 22 Ara 2026): dosya aralıklara bölünür, 16'sı birden iner."""
+    t0 = time.monotonic()
+    bas = run(["curl", "-fsSI", "--proto", "=https", "--retry", "5", "--retry-all-errors", url])
+    boy = int(re.search(r"(?im)^content-length:\s*(\d+)", bas)[1])
+    require(boy > 0 and "accept-ranges: bytes" in bas.lower(), "sunucu aralıklı indirmeyi desteklemiyor")
+    adim = (boy + parca - 1) // parca
+
+    def al(i):
+        a, b = i * adim, min(boy, (i + 1) * adim) - 1
+        p = hedef.with_name(f"{hedef.name}.i{i:02d}")
+        for _ in range(6):
+            subprocess.run(["curl", "-fsS", "--proto", "=https", "--retry", "5", "--retry-all-errors", "--retry-delay", "3", "--speed-limit", "20000",
+                            "--speed-time", "40", "-r", f"{a}-{b}", "-o", str(p), url], capture_output=True)
+            if p.exists() and p.stat().st_size == b - a + 1: return p
+        return None
+
+    with ThreadPoolExecutor(es) as h: L = list(h.map(al, range(parca)))
+    require(all(L), "indirme eksik kaldı")
+    with hedef.open("wb") as t:
+        for p in L:
+            with p.open("rb") as s: shutil.copyfileobj(s, t, 1 << 20)
+            p.unlink()
+    require(hedef.stat().st_size == boy, "indirilen boy farklı")
+    print(f"girdi indi: {boy >> 20} MB, {time.monotonic() - t0:.0f} sn", flush=True)
+
+
 def check_export(project, version, build):
     info = project / "Info.plist"
     data = plistlib.loads(info.read_bytes())
@@ -116,7 +144,7 @@ def derle(root, work, repo, tag, version, build, want):
     url = os.environ.get("MINIMADA_GIRDI_URL", "").strip()
     if url:
         # Şifreli girdi kısa süreliğine kendi sunucumuzda durur (tarayıcıdan büyük yükleme yarıda kesiliyordu); iş bitince silinir.
-        run(["curl", "-fsSL", "--proto", "=https", "--retry", "8", "--retry-all-errors", "--retry-delay", "5", "-C", "-", "-o", str(work / (ZIP_NAME + ".enc")), url])
+        paralel_indir(url, work / (ZIP_NAME + ".enc"))
     else:
         run(["gh", "release", "download", tag, "--repo", repo, "--pattern", ZIP_NAME + ".enc*", "--dir", str(work)])
         parcalari_birlestir(work)
@@ -124,6 +152,7 @@ def derle(root, work, repo, tag, version, build, want):
     sifre(work / (ZIP_NAME + ".enc"), z, True)
     (work / (ZIP_NAME + ".enc")).unlink()
     require(sha_file(z) == want, "ZIP SHA256 dispatch girdisiyle uyuşmuyor")
+    print("girdi çözüldü ve doğrulandı", flush=True)
 
     env = os.environ.copy()
     for k in ("GH_TOKEN", "GITHUB_TOKEN", "MINIMADA_PAROLA"):
