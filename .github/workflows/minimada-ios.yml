@@ -20,6 +20,11 @@ on:
         description: minimada-ios-xcode.zip (sifresiz) SHA256
         type: string
         required: true
+      girdi_url:
+        description: Sifreli ZIP'in gecici adresi (bos ise Release varligi kullanilir)
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -45,6 +50,7 @@ jobs:
           MINIMADA_VERSION: ${{ inputs.version }}
           MINIMADA_BUILD: ${{ inputs.build }}
           MINIMADA_EXPORT_SHA256: ${{ inputs.export_sha256 }}
+          MINIMADA_GIRDI_URL: ${{ inputs.girdi_url }}
         run: python3 minimada.py
       - name: Sifreli ciktiyi bir gun sakla
         if: always()
