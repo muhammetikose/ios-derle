@@ -63,6 +63,21 @@ def cikti_sifrele(root):
     tar.unlink()
 
 
+def parcalari_birlestir(work):
+    """Tek büyük dosya tarayıcıdan yüklenirken yarıda kesiliyor; girdi .enc.p00, .enc.p01… parçalarıyla da gelebilir."""
+    tam = work / (ZIP_NAME + ".enc")
+    parca = sorted(work.glob(ZIP_NAME + ".enc.p*"))
+    if not parca:
+        require(tam.exists(), "Release'te girdi yok")
+        return
+    require(not tam.exists(), "hem tam dosya hem parça var")
+    require([p.name[-3:] for p in parca] == ["p%02d" % i for i in range(len(parca))], "parça eksik ya da sırasız")
+    with tam.open("wb") as t:
+        for p in parca:
+            with p.open("rb") as s: shutil.copyfileobj(s, t, 1 << 20)
+            p.unlink()
+
+
 def check_export(project, version, build):
     info = project / "Info.plist"
     data = plistlib.loads(info.read_bytes())
@@ -97,7 +112,8 @@ def main():
 
 
 def derle(root, work, repo, tag, version, build, want):
-    run(["gh", "release", "download", tag, "--repo", repo, "--pattern", ZIP_NAME + ".enc", "--dir", str(work)])
+    run(["gh", "release", "download", tag, "--repo", repo, "--pattern", ZIP_NAME + ".enc*", "--dir", str(work)])
+    parcalari_birlestir(work)
     z = work / ZIP_NAME
     sifre(work / (ZIP_NAME + ".enc"), z, True)
     (work / (ZIP_NAME + ".enc")).unlink()
