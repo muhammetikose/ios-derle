@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   arsiv:
     if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 6
     steps:
       - name: Özel depodan geçici kaynak al ve iOS arşivini sınamaya hazırla
@@ -22,6 +22,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          xcodebuild -version
           mkdir -p "$RUNNER_TEMP/proje"
           cd "$RUNNER_TEMP/proje"
           python3 - <<'PY'
