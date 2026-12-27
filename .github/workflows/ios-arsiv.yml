@@ -11,7 +11,7 @@ jobs:
   arsiv:
     if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/main'
     runs-on: macos-26-intel
-    timeout-minutes: 6
+    timeout-minutes: 12
     steps:
       - name: Özel depodan geçici kaynak al ve iOS arşivini sınamaya hazırla
         env:
@@ -40,8 +40,22 @@ jobs:
                   sys.exit("Arşiv açılamadı.")
               assert len(os.listdir("src"))==1
               os.chdir("src/"+os.listdir("src")[0])
+              print("Kaynak alındı",flush=True)
+              if os.path.isfile("project.yml"):
+                  fn=os.path.abspath("../../xcodegen.zip")
+                  assert calistir("curl","-fsSL","--retry","2","--max-time","70","-o",fn,"https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip")
+                  import hashlib
+                  assert hashlib.sha256(pathlib.Path(fn).read_bytes()).hexdigest()=="85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b"
+                  assert calistir("unzip","-qo",fn,"-d","../..")
+                  os.environ["PATH"]=os.path.abspath("../../xcodegen/bin")+":"+os.environ["PATH"]
+                  assert calistir("xcodegen","--version")
+                  print("XcodeGen hazır",flush=True)
               args=[surum,no]
-              ok=calistir("bash","ci/derle.sh",*args)
+              try:
+                  ok=subprocess.run(["bash","ci/derle.sh",*args],stdout=log,stderr=log,timeout=510).returncode==0
+              except subprocess.TimeoutExpired:
+                  ok=False
+              print("Arsiv adimi sona erdi",flush=True)
               if ok:
                   [ipa]=[f for d in ("build-ios","cikti") for f in pathlib.Path(d).glob("*.ipa")]
                   assert os.path.isfile(ipa) and not ipa.is_symlink()
