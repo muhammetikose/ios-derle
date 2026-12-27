@@ -1,0 +1,64 @@
+name: Uygulama iOS arşiv testi
+on:
+  workflow_dispatch:
+    inputs:
+      paket:
+        description: Derleme kimliği
+        type: string
+        required: true
+permissions: {}
+jobs:
+  arsiv:
+    if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 6
+    steps:
+      - name: Özel depodan geçici kaynak al ve iOS arşivini sınamaya hazırla
+        env:
+          KAYNAK: ${{ secrets[format('ARSIV_{0}', inputs.paket)] }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/proje"
+          cd "$RUNNER_TEMP/proje"
+          python3 - <<'PY'
+          import os, subprocess, sys, urllib.parse, re, pathlib
+          url, sha, anahtar, surum, no = os.environ.pop("KAYNAK").splitlines()
+          u=urllib.parse.urlsplit(url)
+          assert u.scheme=="https" and u.netloc=="codeload.github.com" and u.path.endswith("/"+sha)
+          assert re.fullmatch("[0-9.]+",surum) and no.isdecimal()
+          with open("islem.log","wb") as log:
+              def calistir(*cmd):
+                  return subprocess.run(cmd, stdout=log, stderr=log).returncode==0
+              if not calistir("curl","-fsS","--max-time","110","--retry","1","-o","proje.zip",url):
+                  sys.exit("Süreli arşiv alınamadı.")
+              if not calistir("unzip","-q","proje.zip","-d","src"):
+                  sys.exit("Arşiv açılamadı.")
+              assert len(os.listdir("src"))==1
+              os.chdir("src/"+os.listdir("src")[0])
+              args=[surum,no]
+              ok=calistir("bash","ci/derle.sh",*args)
+              if ok:
+                  [ipa]=[f for d in ("build-ios","cikti") for f in pathlib.Path(d).glob("*.ipa")]
+                  assert os.path.isfile(ipa) and not ipa.is_symlink()
+                  os.rename(ipa,"../../arsiv.ipa")
+              os.chdir("../..")
+          dosyalar=["islem.log"]
+          if ok:dosyalar.append("arsiv.ipa")
+          subprocess.run(["tar","czf","cikti.tgz",*dosyalar],check=True)
+          cikti=os.environ["GITHUB_WORKSPACE"]+"/arsiv.enc"
+          subprocess.run(["openssl","enc","-aes-256-cbc","-pbkdf2","-iter","160000","-salt","-pass","stdin","-in","cikti.tgz","-out",cikti],input=(anahtar+"\n").encode(),check=True)
+          if not ok:sys.exit("Derleme tamamlanmadı. Şifreli tanı kaydını inceleyin.")
+          PY
+      - name: Şifrelenmiş sonuç
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: arsiv
+          path: arsiv.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
