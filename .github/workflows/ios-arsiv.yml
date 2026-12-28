@@ -1,4 +1,4 @@
-name: Uygulama iOS arşiv testi
+name: iOS simülatör testleri
 on:
   workflow_dispatch:
     inputs:
@@ -9,11 +9,11 @@ on:
 permissions: {}
 jobs:
   arsiv:
-    if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/main'
-    runs-on: macos-26-intel
-    timeout-minutes: 12
+    if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/simulator-tests'
+    runs-on: macos-26
+    timeout-minutes: 25
     steps:
-      - name: Özel depodan geçici kaynak al ve iOS arşivini sınamaya hazırla
+      - name: Özel depodan geçici kaynak al ve simülatörü sına
         env:
           KAYNAK: ${{ secrets[format('ARSIV_{0}', inputs.paket)] }}
           HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -52,17 +52,12 @@ jobs:
                   print("XcodeGen hazır",flush=True)
               args=[surum,no]
               try:
-                  ok=subprocess.run(["bash","ci/derle.sh",*args],stdout=log,stderr=log,timeout=510).returncode==0
+                  ok=subprocess.run(["bash","ci/derle.sh",*args],stdout=log,stderr=log,timeout=1300).returncode==0
               except subprocess.TimeoutExpired:
                   ok=False
-              print("Arsiv adimi sona erdi",flush=True)
-              if ok:
-                  [ipa]=[f for d in ("build-ios","cikti") for f in pathlib.Path(d).glob("*.ipa")]
-                  assert os.path.isfile(ipa) and not ipa.is_symlink()
-                  os.rename(ipa,"../../arsiv.ipa")
+              print("Test adımı sona erdi",flush=True)
               os.chdir("../..")
           dosyalar=["islem.log"]
-          if ok:dosyalar.append("arsiv.ipa")
           subprocess.run(["tar","czf","cikti.tgz",*dosyalar],check=True)
           cikti=os.environ["GITHUB_WORKSPACE"]+"/arsiv.enc"
           subprocess.run(["openssl","enc","-aes-256-cbc","-pbkdf2","-iter","160000","-salt","-pass","stdin","-in","cikti.tgz","-out",cikti],input=(anahtar+"\n").encode(),check=True)
