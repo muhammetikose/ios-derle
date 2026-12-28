@@ -10,7 +10,7 @@ permissions: {}
 jobs:
   arsiv:
     if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/simulator-tests'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - name: Özel depodan geçici kaynak al ve simülatörü sına
