@@ -10,12 +10,13 @@ permissions: {}
 jobs:
   arsiv:
     if: github.repository == 'muhammetikose/ios-derle' && github.actor == 'muhammetikose' && github.ref == 'refs/heads/simulator-tests'
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-26-intel
+    timeout-minutes: 43
     steps:
       - name: Özel depodan geçici kaynak al ve simülatörü sına
         env:
           KAYNAK: ${{ secrets[format('ARSIV_{0}', inputs.paket)] }}
+          SIM_EXTENDED: "1"
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         shell: bash
@@ -52,7 +53,7 @@ jobs:
                   print("XcodeGen hazır",flush=True)
               args=[surum,no]
               try:
-                  ok=subprocess.run(["bash","ci/derle.sh",*args],stdout=log,stderr=log,timeout=1300).returncode==0
+                  ok=subprocess.run(["bash","ci/derle.sh",*args],stdout=log,stderr=log,timeout=2370).returncode==0
               except subprocess.TimeoutExpired:
                   ok=False
               print("Test adımı sona erdi",flush=True)
