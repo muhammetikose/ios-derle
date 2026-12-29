@@ -1,0 +1,77 @@
+name: Yedi Sancak iOS imzasiz arsiv
+
+# Açık depo, standart Mac koşucusu (ücretsiz). Girdi ve çıktı YEDISANCAK_PAROLA ile şifreli; imza yerelde atılır.
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Sifreli Xcode ZIP'ini tasiyan Release etiketi (yedisancak-ios-<surum>-<yapi>)
+        type: string
+        required: true
+      version:
+        description: CFBundleShortVersionString
+        type: string
+        required: true
+      build:
+        description: CFBundleVersion
+        type: string
+        required: true
+      export_sha256:
+        description: Sifresiz Xcode ZIP'inin SHA256 degeri (girdi.json icindeki sha256)
+        type: string
+        required: true
+      girdi_url:
+        description: Sifreli ZIP'in gecici adresi (bos ise Release varligi kullanilir)
+        type: string
+        required: false
+      kosucu:
+        description: Standart Mac kosucusu
+        type: choice
+        options: [xcode-27, macos-26]
+        default: xcode-27
+
+permissions:
+  contents: read
+
+concurrency:
+  group: yedisancak-ios
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    # triggering_actor: eski bir kosuyu baskasi yeniden baslatamasin
+    if: >-
+      github.repository_owner == 'muhammetikose' &&
+      github.actor == 'muhammetikose' &&
+      github.triggering_actor == 'muhammetikose' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.kosucu }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Kararli Xcode 27 sec
+        run: |
+          X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE 'beta' | sort -V | tail -1 || true)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
+          xcodebuild -version
+      - name: Imzasiz arm64 arsiv
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CIKTI_PAROLA: ${{ secrets.YEDISANCAK_PAROLA }}
+          YS_RELEASE_TAG: ${{ inputs.release_tag }}
+          YS_VERSION: ${{ inputs.version }}
+          YS_BUILD: ${{ inputs.build }}
+          YS_EXPORT_SHA256: ${{ inputs.export_sha256 }}
+          YS_GIRDI_URL: ${{ inputs.girdi_url }}
+        run: python3 -I yedisancak.py
+      - name: Sifreli ciktiyi bir gun sakla
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: yedisancak-ios-${{ inputs.version }}-${{ inputs.build }}
+          path: unsigned-output.tar.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
