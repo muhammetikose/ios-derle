@@ -51,9 +51,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Kararli Xcode 27 sec
+      - name: Kararli Xcode sec
+        env:
+          ANA: ${{ inputs.kosucu == 'macos-26' && '26' || '27' }}
         run: |
-          X=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | grep -viE 'beta' | sort -V | tail -1 || true)
+          X=$(ls -d /Applications/Xcode_"$ANA"*.app 2>/dev/null | grep -viE 'beta' | sort -V | tail -1 || true)
           if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
           xcodebuild -version
       - name: Imzasiz arm64 arsiv
@@ -65,6 +67,7 @@ jobs:
           YS_BUILD: ${{ inputs.build }}
           YS_EXPORT_SHA256: ${{ inputs.export_sha256 }}
           YS_GIRDI_URL: ${{ inputs.girdi_url }}
+          YS_MIN_XCODE: ${{ inputs.kosucu == 'macos-26' && '26' || '27' }}
         run: python3 -I yedisancak.py
       - name: Sifreli ciktiyi bir gun sakla
         if: always()
