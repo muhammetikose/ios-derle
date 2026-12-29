@@ -1,0 +1,56 @@
+name: Dokuz Muhur iOS imzasiz arsiv
+
+# Açık depo, standart Mac koşucusu (ücretsiz). Girdi ve çıktı DOKUZMUHUR_PAROLA ile şifreli; imza yerelde (USB) atılır.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: CFBundleShortVersionString
+        type: string
+        required: true
+      build:
+        description: CFBundleVersion
+        type: string
+        required: true
+      kaynak_sha256:
+        description: dokuzmuhur-ios.zip (sifresiz) SHA256
+        type: string
+        required: true
+      girdi_url:
+        description: Sifreli ZIP'in gecici adresi
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dokuzmuhur-ios
+  cancel-in-progress: false
+
+jobs:
+  arsiv:
+    if: github.repository_owner == 'muhammetikose' && github.actor == 'muhammetikose'
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Imzasiz arsiv ve benzetim denemesi
+        env:
+          DOKUZMUHUR_PAROLA: ${{ secrets.DOKUZMUHUR_PAROLA }}
+          DM_SURUM: ${{ inputs.version }}
+          DM_YAPI: ${{ inputs.build }}
+          DM_SHA256: ${{ inputs.kaynak_sha256 }}
+          DM_URL: ${{ inputs.girdi_url }}
+        run: python3 dokuzmuhur.py
+      - name: Sifreli ciktiyi bir gun sakla
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: dokuzmuhur-ios-${{ inputs.version }}-${{ inputs.build }}
+          path: cikti.tar.enc
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
