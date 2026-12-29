@@ -19,7 +19,8 @@ CIKTI_NAME = "unsigned-output.tar.enc"
 GIRDI_ADRESI = re.compile(r"https://yedisancak\.com/yapi-[0-9a-f]{24}/" + re.escape(ENC_NAME))
 MAX_IPA = 1800 * 1024 * 1024
 MIN_IOS = "15.0"
-MIN_XCODE = 27
+# Varsayılan 27. macos-26 görüntüsünde Xcode 27 yoktur; iş akışı o koşucuda 26 verir (App Store 27'yi Nisan 2027'den sonra ister).
+MIN_XCODE = 26 if os.environ.get("YS_MIN_XCODE") == "26" else 27
 # Oyunun istediği iOS izinleri (NS…UsageDescription). Yeni izin eklenirse burası bilinçli olarak güncellenir.
 IZINLER = frozenset()
 YONLER = {"UIInterfaceOrientationLandscapeLeft", "UIInterfaceOrientationLandscapeRight"}
@@ -206,6 +207,23 @@ def ayrinti_yaz(work, metin):
         f.write(metin.rstrip() + "\n")
 
 
+def pod_hedefi(podfile):
+    """Firebase'in yardımcı pod'ları iOS 9-12 hedefler, Xcode 27 iOS 15'ten küçüğünü derlemez: hepsi oyunun en düşük sürümüne çekilir."""
+    s = podfile.read_text(encoding="utf-8")
+    if "post_install" in s:  # Unity tarafı eklemiş; CocoaPods ikincisini kabul etmez
+        return
+    m = re.search(r"^platform :ios, '(\d+(?:\.\d+)*)'", s, re.M)
+    require(m, "Podfile'da en düşük iOS sürümü yok")
+    podfile.write_text(s.rstrip("\n") + f"""
+
+post_install do |installer|
+  installer.pods_project.targets.each do |t|
+    t.build_configurations.each {{ |c| c.build_settings['IPHONEOS_DEPLOYMENT_TARGET'] = '{m[1]}' }}
+  end
+end
+""", encoding="utf-8")
+
+
 def run(args, work, cwd=None, env=None, log=None, sure=600):
     """Araç çıktısı ekrana gitmez: uzun işler log dosyasına, kısa işlerin hata çıktısı ayrinti.log'a."""
     ad = Path(str(args[0])).name
@@ -300,6 +318,7 @@ def derle(work, out, etiket, surum, yapi, sha, parola, gh_token, url=""):
     print("Xcode", xcode[1], "| iphoneos SDK", run(["xcrun", "--sdk", "iphoneos", "--show-sdk-version"], work, env=env).strip(), flush=True)
     require(int(xcode[1].split(".")[0]) >= MIN_XCODE, "koşucuda beklenen Xcode yok", xcode)
     if (project / "Podfile").exists():
+        pod_hedefi(project / "Podfile")
         run(["pod", "install", "--repo-update"], work, cwd=project, env=env, log="pods.log", sure=900)
         hedef = ["-workspace", str(project / "Unity-iPhone.xcworkspace")]
     else:
