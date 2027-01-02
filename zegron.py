@@ -124,7 +124,7 @@ def derle(root, work, repo, tag, version, build, want):
          "-destination", "generic/platform=iOS", "-archivePath", str(archive),
          "-derivedDataPath", str(work / "DerivedData"),
          "CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY=",
-         "IPHONEOS_DEPLOYMENT_TARGET=15.0", "archive"],
+         "IPHONEOS_DEPLOYMENT_TARGET=16.0", "archive"],
         cwd=project, env=env, log=work / "xcodebuild.log")
 
     apps = list((archive / "Products/Applications").glob("*.app"))
